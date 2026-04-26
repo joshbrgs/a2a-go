@@ -18,9 +18,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: write
     steps:
     - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -41,7 +48,17 @@ jobs:
         done
 
     - name: Test
-      run: go test -race -mod=readonly -v -count=1 -shuffle=on ./...
+      run: |
+        go test -race -json -coverprofile=coverage.out -covermode=atomic \
+          -mod=readonly -v -count=1 -shuffle=on ./... > testresults.json
+
+    - name: Coverage summary
+      if: always() && !cancelled()
+      run: |
+        if [ -f coverage.out ]; then
+          echo '## Coverage' >> "$GITHUB_STEP_SUMMARY"
+          go tool cover -func=coverage.out >> "$GITHUB_STEP_SUMMARY"
+        fi
 
   lint:
     runs-on: ubuntu-latest
